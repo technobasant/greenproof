@@ -77,6 +77,21 @@ class RowTab:
     counted: bool = False  # the loop is the accepted fold whose rows `param_cases` already counts
 
 
+@dataclass(frozen=True)
+class ParamRow:
+    """One literal row of a Python `parametrize` decorator, as `tests.expected_changed` pairs it
+    across the base and the candidate. `table` is the decorator's argument names, `ident` the
+    row's `pytest.param(..., id=...)` (else ""), `inputs` a hash of its values outside the
+    expected column (else "" when every column is an expected one: the row has no input to pair
+    by), `expected` a hash of the expected column's values and `line` the row's line."""
+
+    table: str
+    ident: str
+    inputs: str
+    expected: str
+    line: int
+
+
 @dataclass
 class Unit:
     """One test. `key` is its qualified name without the path, so a move keeps its identity."""
@@ -117,6 +132,10 @@ class Unit:
     swallowed: int = 0
     swallow_line: int = 0
     expected: list[tuple[str, int]] = field(default_factory=list)  # (literal, line)
+    # Python only: the source of the other side of each `expected` comparison (same order), and
+    # the literal rows of its parametrize decorators.
+    expected_sides: list[str] = field(default_factory=list)
+    param_rows: tuple[ParamRow, ...] = ()
     # Python only: structural identity and per-assertion shapes (identifiers alpha-renamed),
     # used for the 5.4 severity split.
     struct_hash: str = ""

@@ -12,6 +12,10 @@ and the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   asking the user only when unclear. The checker is unchanged: weakening still blocks, and an
   updated expected value is still reported as `tests.expected_changed`.
 
+### Fixed
+
+- `tests.expected_changed` now reports a changed expected value in a parametrized row (rows paired by id or input), also when rows were added in the same change.
+
 ## [0.5.0] - 2026-11-12
 
 Milestone M6 (SPEC section 15): six more agents on the hook protocol. All six are

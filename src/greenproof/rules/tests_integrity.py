@@ -667,18 +667,82 @@ def _weak_reasons(b: Unit, c: Unit, count_drop_allowed: bool, added: _Added) -> 
 
 
 def _expected_change(b: Unit, c: Unit) -> int | None:
-    """Line of the first changed expected literal when the number of literals is unchanged."""
-    if b.engine != c.engine or len(b.expected) != len(c.expected) or not c.expected:
+    """Line of the first changed expected value of a test: a plain assertion's literal or the
+    expected column of a parametrize row. One finding per test, at the earliest line."""
+    if b.engine != c.engine:
         return None
-    before = Counter(lit for lit, _ in b.expected)
-    if before == Counter(lit for lit, _ in c.expected):
+    lines = [x for x in (_plain_change(b, c), _row_change(b, c)) if x is not None]
+    return min(lines) if lines else None
+
+
+def _plain_change(b: Unit, c: Unit) -> int | None:
+    """Line of the first changed expected literal of the plain assertions. With the same number
+    of literals it is the first one the base does not have; with a different number (an
+    assertion was added or dropped) the literals are paired by the other side of the comparison,
+    so `f(x) == 3` becoming `f(x) == 4` reports and a new `g(y) == 5` does not."""
+    if not c.expected:
         return None
-    for lit, line in c.expected:
-        if before[lit] > 0:
-            before[lit] -= 1
+    if len(b.expected) == len(c.expected):
+        before = Counter(lit for lit, _ in b.expected)
+        if before == Counter(lit for lit, _ in c.expected):
+            return None
+        for lit, line in c.expected:
+            if before[lit] > 0:
+                before[lit] -= 1
+            else:
+                return line
+        return None  # pragma: no cover - unreachable: the multisets differ
+    if len(b.expected_sides) != len(b.expected) or len(c.expected_sides) != len(c.expected):
+        return None
+    same = Counter(zip(b.expected_sides, (lit for lit, _ in b.expected), strict=True))
+    moved: list[tuple[str, int]] = []  # candidate literals the base has no equal of: (side, line)
+    for (lit, line), side in zip(c.expected, c.expected_sides, strict=True):
+        if same[(side, lit)] > 0:
+            same[(side, lit)] -= 1
         else:
+            moved.append((side, line))
+    left = Counter(side for (side, _), n in same.items() for _ in range(n))
+    for side, line in moved:
+        if left[side] > 0:
             return line
-    return None  # pragma: no cover - unreachable: the multisets differ
+    return None
+
+
+def _row_change(b: Unit, c: Unit) -> int | None:
+    """Line of the first candidate parametrize row whose expected value differs from the base
+    row it pairs with. Rows pair by `pytest.param` id when they have one, else by the values of
+    every column but the expected one; a row only in the candidate is new, one only in the base
+    is the removal rules' business."""
+    found: list[int] = []
+    for table in dict.fromkeys(r.table for r in c.param_rows):
+        free = [r for r in b.param_rows if r.table == table]
+        new = [r for r in c.param_rows if r.table == table]
+        if not free:
+            continue
+        rest = []
+        for row in new:  # a row unchanged, wherever it moved
+            same = next(
+                (
+                    o
+                    for o in free
+                    if (o.ident, o.inputs, o.expected) == (row.ident, row.inputs, row.expected)
+                ),
+                None,
+            )
+            if same is None:
+                rest.append(row)
+            else:
+                free.remove(same)
+        for row in rest:
+            if row.ident:
+                hit = next((o for o in free if o.ident == row.ident), None)
+            else:
+                hit = next((o for o in free if row.inputs and o.inputs == row.inputs), None)
+            if hit is not None:
+                free.remove(hit)
+                if hit.expected != row.expected:
+                    found.append(row.line)
+    return min(found) if found else None
 
 
 def _target(scope: str) -> str:
