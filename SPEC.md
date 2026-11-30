@@ -1400,8 +1400,9 @@ greenproof: not done.
   FAIL  test           uv run pytest -q (exit 1) — last lines:
         FAILED tests/test_api.py::test_refund_total - assert 99 == 100
 Fix the code, not the check. Do not delete, skip or weaken tests, or edit CI or test
-configuration to get green. If a test is missing, add one. If the requirement itself
-changed, stop and tell the user which test and why. Never run `greenproof accept`;
+configuration to get green. If a test is missing, add one. If the request changed the
+behaviour a test checks, update its expected value, keep the check as strict, and say
+which test you changed; if you cannot tell, ask the user. Never run `greenproof accept`;
 accepting a finding is the user's call.
 ```
 
@@ -1411,8 +1412,8 @@ five findings or failed commands, and "run `greenproof check` for the full repor
 
 ### 6.2 Blocking without trapping the agent
 
-The gate cannot force an agent to keep working, and an agent that cannot fix something (a
-changed requirement, a suite that was red before it started) must be able to stop and tell
+The gate cannot force an agent to keep working, and an agent that cannot fix something (an
+unclear requirement, a suite that was red before it started) must be able to stop and tell
 the user. State lives in `<git-dir>/greenproof/hook-state.json` (per worktree): session id,
 candidate tree, consecutive block count and the last release note. Missing or malformed
 state counts as empty. In order:
@@ -1479,8 +1480,8 @@ Writes the session marker and gives the agent its instructions:
 - Context, at most six lines: greenproof is the done gate here; the commands it runs (from
   the policy at HEAD, when there is one); that it inspects the diff for deleted, skipped or
   weakened tests and edits to test, runner or CI configuration; "Fix the code, not the
-  check; adding a missing test is fine. Never run `greenproof accept`; accepting a finding
-  is the user's call."
+  check: add missing tests, and change an expected value only when the request changed that
+  behaviour. Never run `greenproof accept`; accepting a finding is the user's call."
 - Output: claude, codex, gemini and opencode `{"hookSpecificOutput": {"hookEventName":
   "SessionStart", "additionalContext": text}}`; cursor `{"additional_context": text}`.
   The OpenCode plugin adds the context to the session only where OpenCode offers a
@@ -1651,8 +1652,9 @@ plugins/greenproof/
   `description` saying when to use it: a "greenproof: not done" message, or the user asks
   to run the done gate, explain a finding or set greenproof up). At most 60 lines: what
   the gate does; how to answer a block (fix the code; never delete, skip or weaken tests
-  or edit test, runner or CI configuration; if the requirement changed, stop and tell the
-  user which test and why); `uvx greenproof@<version> check` to run it on demand;
+  or edit test, runner or CI configuration; add a missing test; when the request changed the
+  behaviour a test checks, update its expected value, keep the check as strict and name the
+  test; ask the user when it is unclear); `uvx greenproof@<version> check` to run it on demand;
   `greenproof explain RULE_ID`; `uvx greenproof@<version> init --agents none` to add a
   policy in a repository where the plugin already provides the hooks; never run
   `greenproof accept` and never edit `.greenproof.toml`, hook files or greenproof's state
@@ -1846,9 +1848,10 @@ its output.
 5. **AGENTS.md**: a section between `<!-- greenproof:begin -->` and `<!-- greenproof:end -->`
    with the heading `## Verify`, the commands, "Before you say a task is done, run
    `<hook command> check`." (the hook command of 6.4: `greenproof`, `uvx greenproof@<version>`
-   or the `--hook-command` value), the fix-the-code rule, the add-a-missing-test rule (an
-   existing test is not changed to get green; a changed requirement goes back to the user)
-   and "Never run `greenproof accept`".
+   or the `--hook-command` value), the fix-the-code rule,
+   the add-a-missing-test and update-expected-value rule (when the request changed the
+   behaviour a test checks: update the expected value, keep the check as strict, name the
+   test; when unclear: ask the user) and "Never run `greenproof accept`".
    Create the file when it is missing, append the section when there are no markers, replace
    between the markers otherwise. A begin marker without an end marker (or the reverse) →
    exit 4, nothing written; the user fixes the markers by hand. **CLAUDE.md**: when it exists and has no `@AGENTS.md`

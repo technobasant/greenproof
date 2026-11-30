@@ -18,10 +18,12 @@ line.
 - Fix the code, not the check. Make the failing test pass by changing the code under test.
 - Never delete, skip, xfail or weaken a test, loosen an assertion, or edit test, runner or CI
   configuration to get past the block.
-- If the change has no test, add one. New tests are always welcome; changing an existing test
-  to get past the block is not.
-- If the requirement itself changed and a test is now wrong, stop and tell the user which
-  test and why. The user decides whether to accept the finding.
+- If the change has no test, add one.
+- If the request changed the behaviour a test checks, update that test's expected value to the
+  new behaviour and keep the check as strict (an exact value stays exact). Name the test you
+  changed in your reply; greenproof reports it as `tests.expected_changed` for the user to see.
+- If the request did not change that behaviour, the test is right: fix the code. If you cannot
+  tell, ask the user.
 - Do not run `greenproof accept`. Do not edit `.greenproof.toml`, the hook files, or
   greenproof's state under the git directory.
 

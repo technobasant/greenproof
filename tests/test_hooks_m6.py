@@ -393,7 +393,8 @@ def test_session_start_writes_the_marker_and_emits_the_agents_output(
     context = context_of(agent, result.out)
     assert 1 < len(context.splitlines()) <= 6
     assert "done gate" in context
-    assert "Fix the code, not the check; adding a missing test is fine." in context
+    assert "Fix the code, not the check: add missing tests, and change an expected value" in context
+    assert "only when the request changed that behaviour." in context
     assert "Never run `greenproof accept`" in context
 
 

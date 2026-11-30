@@ -150,6 +150,9 @@ def test_block_carries_the_agent_message(agent: str, tmp_path: Path, fire) -> No
     assert "        FAILED boom" in message
     assert "Fix the code, not the check." in message
     assert "If a test is missing, add one." in message
+    flat = " ".join(message.split())
+    assert "If the request changed the behaviour a test checks, update its expected value" in flat
+    assert "say which test you changed; if you cannot tell, ask the user." in flat
     assert "Never run `greenproof accept`" in message
 
 

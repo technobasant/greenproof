@@ -7,8 +7,10 @@ and the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- Agent-facing text now says to add a test when one is missing, and that an existing test is
-  not changed to get green.
+- Agent-facing text now says to add a test when one is missing, and to update an existing
+  test's expected value (keeping the check as strict) when the request changes that behaviour,
+  asking the user only when unclear. The checker is unchanged: weakening still blocks, and an
+  updated expected value is still reported as `tests.expected_changed`.
 
 ## [0.5.0] - 2026-11-12
 
