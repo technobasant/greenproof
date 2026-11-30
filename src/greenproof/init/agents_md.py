@@ -30,6 +30,10 @@ def render_section(commands: Sequence[tuple[str, str]], check_command: str | Non
         "Fix the code, not the check: do not delete, skip or weaken tests, and do not edit "
         "test, runner or CI configuration or `.greenproof.toml` to make a failure go away.",
         "",
+        "If the change has no test, add one; new tests are always welcome. Do not change an "
+        "existing test to get green: if the requirement itself changed and a test is now "
+        "wrong, stop and tell the user which test and why.",
+        "",
         "Never run `greenproof accept`; accepting a finding is the user's call.",
         END,
     ]

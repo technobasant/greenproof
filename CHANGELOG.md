@@ -5,6 +5,11 @@ and the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Agent-facing text now says to add a test when one is missing, and that an existing test is
+  not changed to get green.
+
 ## [0.5.0] - 2026-11-12
 
 Milestone M6 (SPEC section 15): six more agents on the hook protocol. All six are

@@ -149,6 +149,7 @@ def test_block_carries_the_agent_message(agent: str, tmp_path: Path, fire) -> No
     assert f"  FAIL  test  {FAILING} (exit 1) — last lines:" in message
     assert "        FAILED boom" in message
     assert "Fix the code, not the check." in message
+    assert "If a test is missing, add one." in message
     assert "Never run `greenproof accept`" in message
 
 

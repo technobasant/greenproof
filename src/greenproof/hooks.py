@@ -66,8 +66,9 @@ _COPILOT_OWNED = re.compile(
 
 AGENT_TRAILER = (
     "Fix the code, not the check. Do not delete, skip or weaken tests, or edit CI or test\n"
-    "configuration to get green. If the requirement itself changed, stop and tell the user\n"
-    "which test and why. Never run `greenproof accept`; accepting a finding is the user's call."
+    "configuration to get green. If a test is missing, add one. If the requirement itself\n"
+    "changed, stop and tell the user which test and why. Never run `greenproof accept`;\n"
+    "accepting a finding is the user's call."
 )
 
 
@@ -781,8 +782,8 @@ def session_context(repo: Path) -> str:
         commands,
         "It looks for deleted, skipped or weakened tests and for edits to test, runner or CI "
         "configuration.",
-        "Fix the code, not the check. Never run `greenproof accept`; accepting a finding is "
-        "the user's call.",
+        "Fix the code, not the check; adding a missing test is fine. Never run "
+        "`greenproof accept`; accepting a finding is the user's call.",
     ]
     return "\n".join(line for line in lines if line)
 

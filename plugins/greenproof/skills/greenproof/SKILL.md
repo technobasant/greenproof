@@ -18,6 +18,8 @@ line.
 - Fix the code, not the check. Make the failing test pass by changing the code under test.
 - Never delete, skip, xfail or weaken a test, loosen an assertion, or edit test, runner or CI
   configuration to get past the block.
+- If the change has no test, add one. New tests are always welcome; changing an existing test
+  to get past the block is not.
 - If the requirement itself changed and a test is now wrong, stop and tell the user which
   test and why. The user decides whether to accept the finding.
 - Do not run `greenproof accept`. Do not edit `.greenproof.toml`, the hook files, or

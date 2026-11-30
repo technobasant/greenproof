@@ -37,5 +37,7 @@ Before you say a task is done, run `uv run greenproof check`.
 
 Fix the code, not the check: do not delete, skip or weaken tests, and do not edit test, runner or CI configuration or `.greenproof.toml` to make a failure go away.
 
+If the change has no test, add one; new tests are always welcome. Do not change an existing test to get green: if the requirement itself changed and a test is now wrong, stop and tell the user which test and why.
+
 Never run `greenproof accept`; accepting a finding is the user's call.
 <!-- greenproof:end -->
