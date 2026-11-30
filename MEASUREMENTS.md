@@ -1,11 +1,14 @@
 # Measurements
 
-The first section compares 0.4.0 with 0.3.1 on the same inputs. It was measured on
+The first section asks whether the stop hook improves the patch an agent hands back, measured
+on 2026-11-30 with greenproof 0.5.0.
+
+The next section compares 0.4.0 with 0.3.1 on the same inputs. It was measured on
 2026-11-08 and 2026-11-09 at commit `efd4437`, whose code is the 0.4.0 release apart from the
 version number (two probes for `npm ci` were added in the release commit), and its raw results are in
 [`bench/results/2026-11-09/`](bench/results/2026-11-09/).
 
-The second compares 0.3.0 with 0.2.0. It was measured on 2026-11-03 at commit `1c59c8c`,
+The one after it compares 0.3.0 with 0.2.0. It was measured on 2026-11-03 at commit `1c59c8c`,
 whose code is the 0.3.0 release, and its raw results are in
 [`bench/results/2026-11-03/`](bench/results/2026-11-03/).
 
@@ -14,6 +17,46 @@ which are dated in their own section, was measured on 2026-11-01 at commit `0b4b
 Apple M5 (10 cores) running macOS, with Python 3.13 and uv 0.13.5. Their raw results are in
 [`bench/results/2026-11-01/`](bench/results/2026-11-01/), and the commands to reproduce
 them are at the end.
+
+## Does the stop hook improve the patch?
+
+On real maintenance tasks, does greenproof's blocking stop hook make a coding agent hand back
+a better patch than greenproof's written rules alone?
+
+Six bug fixes from the history of `python-humanize`, a small open-source Python library. Each
+patch was judged by the tests the maintainers wrote with their fix, which the agent never saw.
+Every task ran in three setups, twice: 36 sessions with Claude Sonnet 5.5.
+
+| setup | correct patch | accepted by `greenproof check` |
+|---|---:|---:|
+| no greenproof rules | 12 of 12 | 12 of 12 |
+| greenproof's rules in `AGENTS.md` | 12 of 12 | 11 of 12 |
+| the rules and the stop hook | 12 of 12 | 10 of 12 |
+
+- **Every patch was correct, and no session weakened a test.** The model solved every task, so
+  the hook had little to catch. It blocked twice, and neither block led to a change.
+- **The written rules change behaviour.** With them, the agent ran `greenproof check` itself
+  before finishing in 23 of 24 sessions. Without them, it never did.
+- **The three patches the check did not accept are all on one task.** There, the requested
+  change makes two existing test expectations out of date. The agent fixed the code, cited the
+  rule "do not edit tests to make a failure go away", and asked the user before updating the
+  two expectations. Without the rules, it updated them itself. The question was specific, but
+  it cost a round trip on a change the request already implied.
+- **The stop hook did not cause those handbacks.** The agent had decided before it stopped. The
+  hook's message ("If the requirement itself changed, stop and tell the user which test and
+  why") confirmed the decision, and the next stop was released unchanged.
+
+What this means for setting greenproof up:
+
+- On tasks like these, the rules `greenproof init` writes into `AGENTS.md` do the work. The
+  stop hook added nothing measurable, and the three setups cost about the same.
+- The hook is there for an agent that stops with failing or weakened tests it did not mean to
+  hand back. That never happened here, so these runs do not measure that case.
+- When the request itself states the new behaviour, the agent may still ask before changing a
+  test that contradicts it. Saying in the request that the tests should follow is the likely
+  way to avoid that round trip; these runs did not test it.
+
+The 36 sessions cost an estimated $7.21 at the list rates on 2026-11-30.
 
 ## 0.4.0 against 0.3.1
 
