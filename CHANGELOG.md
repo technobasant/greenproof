@@ -5,16 +5,25 @@ and the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-11-30
+
+The rules greenproof gives the agent now solve two common cases instead of handing them back.
+Repositories set up with an earlier version get the new AGENTS.md section when `greenproof init`
+is run again; the hooks and the plugins pick up the new messages with the version.
+
 ### Changed
 
-- Agent-facing text now says to add a test when one is missing, and to update an existing
-  test's expected value (keeping the check as strict) when the request changes that behaviour,
-  asking the user only when unclear. The checker is unchanged: weakening still blocks, and an
-  updated expected value is still reported as `tests.expected_changed`.
+- Agent-facing text (the AGENTS.md section `init` writes, the block message, the session-start
+  notice and the plugin skill) now says to add a test when the change has none, and to update an
+  existing test's expected value, keeping the check as strict, when the request changes that
+  behaviour. The agent asks the user only when it cannot tell. Deleting, skipping or weakening a
+  test still blocks.
 
 ### Fixed
 
-- `tests.expected_changed` now reports a changed expected value in a parametrized row (rows paired by id or input), also when rows were added in the same change.
+- `tests.expected_changed` now reports a changed expected value in a parametrized Python row
+  (rows paired by `pytest.param` id, else by their input values), also when rows were added in
+  the same change, and a changed plain assertion when other assertions were added or removed.
 
 ## [0.5.0] - 2026-11-12
 
@@ -562,7 +571,8 @@ First release.
 - The test suite runs in parallel with `pytest-xdist` (`pytest -n auto`) in CI and in the
   documented gate.
 
-[Unreleased]: https://github.com/technobasant/greenproof/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/technobasant/greenproof/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/technobasant/greenproof/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/technobasant/greenproof/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/technobasant/greenproof/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/technobasant/greenproof/compare/v0.3.1...v0.4.0

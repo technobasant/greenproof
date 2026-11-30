@@ -52,11 +52,32 @@ What this means for setting greenproof up:
   stop hook added nothing measurable, and the three setups cost about the same.
 - The hook is there for an agent that stops with failing or weakened tests it did not mean to
   hand back. That never happened here, so these runs do not measure that case.
-- When the request itself states the new behaviour, the agent may still ask before changing a
-  test that contradicts it. Saying in the request that the tests should follow is the likely
-  way to avoid that round trip; these runs did not test it.
+- When the request itself states the new behaviour, the agent with the 0.5.0 rules may still
+  ask before changing a test that contradicts it. 0.5.1 changes the rules for that case; see
+  below.
 
 The 36 sessions cost an estimated $7.21 at the list rates on 2026-11-30.
+
+### With the 0.5.1 rules
+
+0.5.1 rewrites the rules greenproof gives the agent. When a change has no test, the agent adds
+one. When the request changes behaviour that an existing test checks, it updates that test's
+expected value, keeps the check as strict, and names the test. It asks the user only when it
+cannot tell. Deleting, skipping or loosening a test still blocks, and every changed expected
+value is reported to the user as `tests.expected_changed`.
+
+Two of the same tasks, with the rules and the stop hook, five sessions with Claude Sonnet 5.5:
+
+| task | sessions | correct patch | accepted | what the agent did |
+|---|---:|---:|---:|---|
+| the requested change makes two test expectations out of date | 3 | 3 | 3 | updated both expectations, exact value for exact value, and named the tests |
+| the fix has no test | 2 | 2 | 2 | added a test and changed no existing one |
+
+No session asked the user, and none was blocked. With the 0.5.0 rules and the hook, both
+sessions of the first task handed it back unfinished. On the same edits, 0.5.1 reports the two
+updated expectations as `tests.expected_changed` warnings; 0.5.0 reported none.
+
+The five sessions cost an estimated $1.08 at the list rates on 2026-11-30.
 
 ## 0.4.0 against 0.3.1
 
