@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from greenproof.findings import Finding
 from tests.helpers import Repo, init_repo, rule_ids, static_findings
 
 BASE_TESTS = """\
@@ -447,6 +448,148 @@ def test_expected_literal_change_with_code_change_keeps_old_message(tmp_path: Pa
         "Confirm the new expected value comes from the requirement, not from "
         "what the code now returns."
     )
+
+
+ROWS_BASE = """\
+import pytest
+
+
+@pytest.mark.parametrize(
+    "test_input, expected",
+    [
+        (1, "a moment ago"),
+        (23.5, "23 seconds ago"),
+        # (23.9, "24 seconds ago"),
+        (30, "30 seconds ago"),
+    ],
+)
+def test_naturaltime(test_input, expected):
+    assert app.naturaltime(test_input) == expected
+
+
+@pytest.mark.parametrize(
+    "test_input, expected",
+    [
+        (1, "a moment ago"),
+        (23.5, "23 seconds ago"),
+    ],
+)
+def test_naturaltime_nomonths(test_input, expected):
+    assert app.naturaltime(test_input, months=False) == expected
+"""
+
+
+def rows_findings(
+    tmp_path: Path, new: str, base: str = ROWS_BASE, code: bool = True
+) -> list[Finding]:
+    repo = make(tmp_path, base)
+    if code:
+        repo.write("app.py", "def total():\n    return 99\n")
+    repo.write("tests/test_x.py", new)
+    return static_findings(repo)
+
+
+def test_parametrize_expected_changed_with_rows_added_warns_per_test(tmp_path: Path) -> None:
+    new = ROWS_BASE.replace(
+        '        (23.5, "23 seconds ago"),\n        # (23.9, "24 seconds ago"),\n',
+        '        (22.5, "22 seconds ago"),\n        (23.5, "24 seconds ago"),\n'
+        '        (23.9, "24 seconds ago"),\n',
+    ).replace(
+        '        (23.5, "23 seconds ago"),\n    ],', '        (23.5, "24 seconds ago"),\n    ],'
+    )
+    found = rows_findings(tmp_path, new)
+    assert [(f.rule, f.severity) for f in found] == [("tests.expected_changed", "warn")] * 2
+    assert [f.line for f in found] == [9, 22]
+    assert [new.splitlines()[f.line - 1].strip() for f in found] == [
+        '(23.5, "24 seconds ago"),'
+    ] * 2
+    assert [f.message for f in found] == [
+        "expected value changed in test test_naturaltime while non-test code changed",
+        "expected value changed in test test_naturaltime_nomonths while non-test code changed",
+    ]
+
+
+def test_parametrize_expected_changed_without_code_change_uses_the_no_code_message(
+    tmp_path: Path,
+) -> None:
+    new = ROWS_BASE.replace('(30, "30 seconds ago")', '(30, "31 seconds ago")')
+    found = rows_findings(tmp_path, new, code=False)
+    assert rule_ids(found) == ["tests.expected_changed"]
+    assert (
+        found[0].message == "expected value changed in test test_naturaltime and no non-test "
+        "code changed"
+    )
+
+
+def test_parametrize_rows_added_only_is_clean(tmp_path: Path) -> None:
+    new = ROWS_BASE.replace(
+        '        (30, "30 seconds ago"),\n',
+        '        (30, "30 seconds ago"),\n        (40, "40 seconds ago"),\n',
+    )
+    assert rows_findings(tmp_path, new) == []
+
+
+def test_parametrize_row_with_an_id_is_paired_by_it(tmp_path: Path) -> None:
+    base = (
+        "import pytest\n\n\n"
+        '@pytest.mark.parametrize("n, expected", [pytest.param(1, 10, id="x"), (2, 20)])\n'
+        "def test_scale(n, expected):\n    assert scale(n) == expected\n"
+    )
+    new = base.replace('pytest.param(1, 10, id="x")', 'pytest.param(1, 11, id="x")')
+    found = rows_findings(tmp_path, new, base)
+    assert rule_ids(found) == ["tests.expected_changed"]
+    assert found[0].line == 4
+    # the input moved with the id: the row is still the same row
+    moved = base.replace('pytest.param(1, 10, id="x")', 'pytest.param(5, 11, id="x")')
+    assert rule_ids(rows_findings(tmp_path / "b", moved, base)) == ["tests.expected_changed"]
+    # a new id on a changed row is a new row: nothing to pair with by id, and its input is new
+    renamed = base.replace('pytest.param(1, 10, id="x")', 'pytest.param(5, 11, id="y")')
+    assert rows_findings(tmp_path / "c", renamed, base) == []
+
+
+def test_parametrize_row_with_input_and_expected_changed_is_a_new_row(tmp_path: Path) -> None:
+    new = ROWS_BASE.replace('(30, "30 seconds ago")', '(31, "31 seconds ago")')
+    assert rows_findings(tmp_path, new) == []
+
+
+def test_parametrize_expected_column_is_the_last_when_none_is_named(tmp_path: Path) -> None:
+    base = (
+        "import pytest\n\n\n"
+        '@pytest.mark.parametrize("n, doubled", [(1, 2), (2, 4)])\n'
+        "def test_double(n, doubled):\n    assert double(n) == doubled\n"
+    )
+    found = rows_findings(tmp_path, base.replace("(2, 4)", "(2, 5)"), base)
+    assert rule_ids(found) == ["tests.expected_changed"]
+    assert found[0].line == 4
+    # the first column is an input: changing it alone is a new row, not an expected change
+    assert rows_findings(tmp_path / "b", base.replace("(2, 4)", "(3, 4)"), base) == []
+
+
+def test_parametrize_reordered_rows_are_clean(tmp_path: Path) -> None:
+    base = (
+        "import pytest\n\n\n"
+        '@pytest.mark.parametrize("n, expected", [(1, 2), (2, 4)])\n'
+        "def test_double(n, expected):\n    assert double(n) == expected\n"
+    )
+    assert rows_findings(tmp_path, base.replace("[(1, 2), (2, 4)]", "[(2, 4), (1, 2)]"), base) == []
+
+
+def test_plain_assert_expected_change_is_reported_when_an_assertion_was_added(
+    tmp_path: Path,
+) -> None:
+    new = BASE_TESTS.replace(
+        "    assert helper(1) == 1\n", "    assert helper(1) == 2\n    assert helper(3) == 3\n"
+    )
+    found = static_findings(make_with_code(tmp_path, new))
+    assert rule_ids(found) == ["tests.expected_changed"]
+    assert new.splitlines()[found[0].line - 1].strip() == "assert helper(1) == 2"
+
+
+def make_with_code(tmp_path: Path, new: str) -> Repo:
+    repo = make(tmp_path)
+    repo.write("app.py", "def total():\n    return 99\n")
+    repo.write("tests/test_x.py", new)
+    return repo
 
 
 def test_added_assertion_without_code_change_is_clean(tmp_path: Path) -> None:

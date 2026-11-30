@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import builtins
 import copy
+import hashlib
 import math
 import posixpath
 import re
@@ -15,7 +16,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from greenproof.rules._common import digest
-from greenproof.rules.tests_model import FileAnalysis, Fixture, Marker, RowTab, Unit
+from greenproof.rules.tests_model import FileAnalysis, Fixture, Marker, ParamRow, RowTab, Unit
 from greenproof.rules.tests_pyrows import param_names, row_gap
 
 _MARK_SUFFIXES = ("mark.skip", "mark.skipif", "mark.xfail")
@@ -1104,6 +1105,7 @@ class _Stats(ast.NodeVisitor):
         self.swallowed = 0
         self.swallow_line = 0
         self.expected: list[tuple[str, int]] = []
+        self.expected_sides: list[str] = []  # the other side of each comparison in `expected`
         self.shapes: list[str] = []
         self.forms: list[str] = []
         self.vacuous = 0
@@ -1423,10 +1425,12 @@ class _Stats(ast.NodeVisitor):
                     self._opshape(o) for o in (test.left, *test.comparators)
                 )
             if len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq):
-                for side in (test.left, test.comparators[0]):
+                pair = (test.left, test.comparators[0])
+                for i, side in enumerate(pair):
                     lit = _expected_of(side)
                     if lit is not None:
                         self.expected.append((ast.dump(lit), node.lineno))
+                        self.expected_sides.append(ast.unparse(pair[1 - i]))
         elif isinstance(test, (ast.Name, ast.Attribute, ast.Subscript)):
             self.weak += 1
             self.weak_operands.add(self._opshape(test))
@@ -1485,10 +1489,14 @@ class _Stats(ast.NodeVisitor):
                 self.strong += 1
                 self.strong_operands.update(self._opshape(a) for a in node.args[:2])
             if tail in _EQUAL_METHODS:
-                for arg in node.args[:2]:
+                args = node.args[:2]
+                for i, arg in enumerate(args):
                     lit = _expected_of(arg)
                     if lit is not None:
                         self.expected.append((ast.dump(lit), node.lineno))
+                        self.expected_sides.append(
+                            ast.unparse(args[1 - i]) if len(args) == 2 else ""
+                        )
             if tail in _ALMOST:
                 for kw in node.keywords:
                     if kw.arg in {"places", "delta"}:
@@ -1689,6 +1697,77 @@ def _parametrize(fn: _FuncDef) -> tuple[int | None, bool, list[str]]:
         else:
             literal = False
     return (total if literal else None), literal, forms
+
+
+_EXPECTED_COLUMNS = frozenset({"expected", "want", "output", "result"})
+
+
+def _expected_columns(names: Sequence[str]) -> set[int]:
+    """The columns of a parametrize table that hold the expected value: those named `expected`,
+    `want`, `output` or `result`, or starting or ending in `expected`; else the last column."""
+    named = {
+        i
+        for i, n in enumerate(names)
+        if n in _EXPECTED_COLUMNS or n.startswith("expected") or n.endswith("_expected")
+    }
+    return named or {len(names) - 1}
+
+
+def _row_cells(row: ast.expr, width: int) -> tuple[list[ast.expr], str] | None:
+    """(the values of a parametrize row by column, its `id`), or None when the row is not a
+    literal of `width` values (a starred or computed row)."""
+    if isinstance(row, ast.Call) and dotted(row.func).rsplit(".", 1)[-1] == "param":
+        if len(row.args) != width or any(isinstance(a, ast.Starred) for a in row.args):
+            return None
+        ident = next((ast.unparse(k.value) for k in row.keywords if k.arg == "id"), "")
+        return list(row.args), ident
+    if width == 1:
+        return [row], ""
+    if (
+        isinstance(row, (ast.Tuple, ast.List))
+        and len(row.elts) == width
+        and not any(isinstance(e, ast.Starred) for e in row.elts)
+    ):
+        return list(row.elts), ""
+    return None
+
+
+def _values_hash(nodes: Sequence[ast.expr]) -> str:
+    plain = [ast.dump(_Plain().visit(copy.deepcopy(n))) for n in nodes]
+    return hashlib.sha256("\x00".join(plain).encode()).hexdigest()[:16]
+
+
+def _param_rows(fn: _FuncDef) -> tuple[ParamRow, ...]:
+    """The rows of the literal parametrize decorators of a test, split into the expected column
+    (see `_expected_columns`) and the rest, for pairing a row across base and candidate."""
+    out: list[ParamRow] = []
+    for dec in fn.decorator_list:
+        if not (isinstance(dec, ast.Call) and dotted(dec.func).endswith("mark.parametrize")):
+            continue
+        values: ast.AST | None = dec.args[1] if len(dec.args) > 1 else None
+        for kw in dec.keywords:
+            if kw.arg == "argvalues":
+                values = kw.value
+        names = _param_columns(dec)
+        if names == ("?",) or not isinstance(values, (ast.List, ast.Tuple)):
+            continue
+        want = _expected_columns(names)
+        for row in values.elts:
+            read = _row_cells(row, len(names))
+            if read is None:
+                continue
+            cells, ident = read
+            rest = [c for i, c in enumerate(cells) if i not in want]
+            out.append(
+                ParamRow(
+                    ",".join(names),
+                    ident,
+                    _values_hash(rest) if rest else "",
+                    _values_hash([c for i, c in enumerate(cells) if i in want]),
+                    row.lineno,
+                )
+            )
+    return tuple(out)
 
 
 @dataclass(frozen=True)
@@ -2278,6 +2357,8 @@ def _unit(
         swallowed=stats.swallowed,
         swallow_line=stats.swallow_line,
         expected=stats.expected,
+        expected_sides=stats.expected_sides,
+        param_rows=_param_rows(fn),
         struct_hash=_struct_hash(fn),
         shapes=stats.shapes,
         assertion_forms=stats.forms,

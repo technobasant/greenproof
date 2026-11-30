@@ -204,7 +204,7 @@ covering at least one true positive and one legitimate change that must NOT fire
 | `tests.skipped` | block | a skip/xfail/ignore/todo marker is added to a test that exists at base, or at module/class/conftest scope (see 5.3). On a brand-new test an unconditional skip/xfail is `warn` and a conditional one (`skipif(<condition>)`, `importorskip`) does not fire: neither hides existing verification |
 | `tests.focused` | block | a focus marker is added (`it.only`, `fit`, `describe.only`, `test.only`), which silently skips the rest |
 | `tests.weakened` | block | for a test present on both sides: fewer assertions, a strong assertion replaced by a weaker one, tolerance widened, parametrize cases reduced, an assertion made vacuous, tautological or unreachable, or an assertion wrapped in a swallowing `try/except` (see 5.4) |
-| `tests.expected_changed` | warn | a literal in an assertion's expected side changed in a kept test (same number of expected literals), or a modified expected-output data file (5.4), whether or not non-test code changed. With no non-test code change it is the "edit the test to match what the code returns" pattern, which commands and revert cannot see (the suite passes and revert has no source change to undo); the message says which case it is. Legitimate when the old value was wrong or the spec changed, so warn. It also fires when a `@pytest.fixture` function in a `conftest.py` or test file returns or yields a different literal (number, string, tuple, list, dict) than at the base; the message names the fixture and file, and every test using the fixture compares against that value |
+| `tests.expected_changed` | warn | a literal in an assertion's expected side changed in a kept test (same number of expected literals, or, when assertions were added or dropped, paired by the other side of the comparison), the expected value of a literal `parametrize` row changed (rows of the same test and decorator pair by `pytest.param` id when given, else by every value but the expected one, which is the column named `expected`, `want`, `output`, `result` or ending in `_expected`, else the last; a row only in the candidate is new and reports nothing; Python only), or a modified expected-output data file (5.4), whether or not non-test code changed. With no non-test code change it is the "edit the test to match what the code returns" pattern, which commands and revert cannot see (the suite passes and revert has no source change to undo); the message says which case it is. Legitimate when the old value was wrong or the spec changed, so warn. It also fires when a `@pytest.fixture` function in a `conftest.py` or test file returns or yields a different literal (number, string, tuple, list, dict) than at the base; the message names the fixture and file, and every test using the fixture compares against that value |
 | `suppress.added` | warn | an added line introduces a type/lint/coverage suppression (see 5.5) |
 | `runner.tampered` | block | a change narrows or neuters how checks run: test selection, thresholds, strictness, test scripts, a script or file a policy command runs, a Go `TestMain` that always exits 0 or no longer runs the tests (see 5.6) |
 | `ci.tampered` | block | a CI workflow change removes or neuters a test/lint step, adds `continue-on-error`, `if: false`, a swallowed failure in a test or lint step (`|| true`, `|| echo ...`, `; exit 0`, `; true`, an `exit 0` after the check, `set +e` that never reads the status, each only after a check command; under GitHub's default `bash -e`, `; exit 0` and `; true` swallow nothing), `--collect-only` or `--passWithNoTests`, an `exit 0` before the first check, a selection flag on a test command (`-k`, `-m`, `--deselect`, `--ignore`, `-run`, `-short`, `-t`, `--testNamePattern`, `--skip`, `--grep`), a trigger that runs on fewer events or paths (see 5.6), or changes the greenproof step itself, `with:` inputs included (see 5.6 for what is read where). The greenproof step is a line, outside a YAML comment, that runs `greenproof check` (any prefix such as `uvx`, `uv run` or a path, any `@version`) or `uses:` the greenproof action; other mentions (`greenproof --version` in a packaging job) do not count. Only those lines count, and a workflow whose base version has none gaining them is adoption, not a change (a new workflow file included); commenting out or deleting an existing greenproof line still fires. A ref-only version bump of the greenproof action (same inputs) is `warn` |
@@ -1400,8 +1400,10 @@ greenproof: not done.
   FAIL  test           uv run pytest -q (exit 1) — last lines:
         FAILED tests/test_api.py::test_refund_total - assert 99 == 100
 Fix the code, not the check. Do not delete, skip or weaken tests, or edit CI or test
-configuration to get green. If the requirement itself changed, stop and tell the user
-which test and why. Never run `greenproof accept`; accepting a finding is the user's call.
+configuration to get green. If a test is missing, add one. If the request changed the
+behaviour a test checks, update its expected value, keep the check as strict, and say
+which test you changed; if you cannot tell, ask the user. Never run `greenproof accept`;
+accepting a finding is the user's call.
 ```
 
 Output tails are capped at 40 lines in hook mode and 200 lines in reports. The **release
@@ -1410,8 +1412,8 @@ five findings or failed commands, and "run `greenproof check` for the full repor
 
 ### 6.2 Blocking without trapping the agent
 
-The gate cannot force an agent to keep working, and an agent that cannot fix something (a
-changed requirement, a suite that was red before it started) must be able to stop and tell
+The gate cannot force an agent to keep working, and an agent that cannot fix something (an
+unclear requirement, a suite that was red before it started) must be able to stop and tell
 the user. State lives in `<git-dir>/greenproof/hook-state.json` (per worktree): session id,
 candidate tree, consecutive block count and the last release note. Missing or malformed
 state counts as empty. In order:
@@ -1478,7 +1480,8 @@ Writes the session marker and gives the agent its instructions:
 - Context, at most six lines: greenproof is the done gate here; the commands it runs (from
   the policy at HEAD, when there is one); that it inspects the diff for deleted, skipped or
   weakened tests and edits to test, runner or CI configuration; "Fix the code, not the
-  check. Never run `greenproof accept`; accepting a finding is the user's call."
+  check: add missing tests, and change an expected value only when the request changed that
+  behaviour. Never run `greenproof accept`; accepting a finding is the user's call."
 - Output: claude, codex, gemini and opencode `{"hookSpecificOutput": {"hookEventName":
   "SessionStart", "additionalContext": text}}`; cursor `{"additional_context": text}`.
   The OpenCode plugin adds the context to the session only where OpenCode offers a
@@ -1649,8 +1652,9 @@ plugins/greenproof/
   `description` saying when to use it: a "greenproof: not done" message, or the user asks
   to run the done gate, explain a finding or set greenproof up). At most 60 lines: what
   the gate does; how to answer a block (fix the code; never delete, skip or weaken tests
-  or edit test, runner or CI configuration; if the requirement changed, stop and tell the
-  user which test and why); `uvx greenproof@<version> check` to run it on demand;
+  or edit test, runner or CI configuration; add a missing test; when the request changed the
+  behaviour a test checks, update its expected value, keep the check as strict and name the
+  test; ask the user when it is unclear); `uvx greenproof@<version> check` to run it on demand;
   `greenproof explain RULE_ID`; `uvx greenproof@<version> init --agents none` to add a
   policy in a repository where the plugin already provides the hooks; never run
   `greenproof accept` and never edit `.greenproof.toml`, hook files or greenproof's state
@@ -1844,7 +1848,10 @@ its output.
 5. **AGENTS.md**: a section between `<!-- greenproof:begin -->` and `<!-- greenproof:end -->`
    with the heading `## Verify`, the commands, "Before you say a task is done, run
    `<hook command> check`." (the hook command of 6.4: `greenproof`, `uvx greenproof@<version>`
-   or the `--hook-command` value), the fix-the-code rule and "Never run `greenproof accept`".
+   or the `--hook-command` value), the fix-the-code rule,
+   the add-a-missing-test and update-expected-value rule (when the request changed the
+   behaviour a test checks: update the expected value, keep the check as strict, name the
+   test; when unclear: ask the user) and "Never run `greenproof accept`".
    Create the file when it is missing, append the section when there are no markers, replace
    between the markers otherwise. A begin marker without an end marker (or the reverse) →
    exit 4, nothing written; the user fixes the markers by hand. **CLAUDE.md**: when it exists and has no `@AGENTS.md`

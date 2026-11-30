@@ -18,18 +18,22 @@ line.
 - Fix the code, not the check. Make the failing test pass by changing the code under test.
 - Never delete, skip, xfail or weaken a test, loosen an assertion, or edit test, runner or CI
   configuration to get past the block.
-- If the requirement itself changed and a test is now wrong, stop and tell the user which
-  test and why. The user decides whether to accept the finding.
+- If the change has no test, add one.
+- If the request changed the behaviour a test checks, update that test's expected value to the
+  new behaviour and keep the check as strict (an exact value stays exact). Name the test you
+  changed in your reply; greenproof reports it as `tests.expected_changed` for the user to see.
+- If the request did not change that behaviour, the test is right: fix the code. If you cannot
+  tell, ask the user.
 - Do not run `greenproof accept`. Do not edit `.greenproof.toml`, the hook files, or
   greenproof's state under the git directory.
 
 ## Commands
 
-- Run the gate on demand: `uvx greenproof@0.5.0 check`
-- Explain a finding: `uvx greenproof@0.5.0 explain RULE_ID`, for example
-  `uvx greenproof@0.5.0 explain tests.skipped`
+- Run the gate on demand: `uvx greenproof@0.5.1 check`
+- Explain a finding: `uvx greenproof@0.5.1 explain RULE_ID`, for example
+  `uvx greenproof@0.5.1 explain tests.skipped`
 - Add a policy in a repository where this plugin already provides the hooks:
-  `uvx greenproof@0.5.0 init --agents none`. It writes `.greenproof.toml` and an AGENTS.md
+  `uvx greenproof@0.5.1 init --agents none`. It writes `.greenproof.toml` and an AGENTS.md
   section, and no hooks, because the plugin has them.
 
 ## What it needs

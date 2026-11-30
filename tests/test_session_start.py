@@ -51,7 +51,9 @@ def test_writes_the_marker_and_emits_context(agent: str, repo: Repo, start) -> N
     assert "done gate" in context
     assert "test:" in context  # the commands, from the policy at HEAD
     assert "deleted, skipped or weakened tests" in context
-    assert "Fix the code, not the check. Never run `greenproof accept`" in context
+    assert "Fix the code, not the check: add missing tests, and change an expected value" in context
+    assert "only when the request changed that behaviour." in context
+    assert "Never run `greenproof accept`" in context
 
 
 def test_the_payload_start_directory_finds_the_repository(
