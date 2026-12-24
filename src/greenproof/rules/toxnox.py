@@ -405,9 +405,12 @@ class _Scope:
                 one = len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
                 if one and isinstance(node.targets[0], ast.Name):
                     values[node.targets[0].id] = node.value
-            elif isinstance(node, ast.AnnAssign) and node.value is not None:
-                if isinstance(node.target, ast.Name):
-                    values[node.target.id] = node.value
+            elif (
+                isinstance(node, ast.AnnAssign)
+                and node.value is not None
+                and isinstance(node.target, ast.Name)
+            ):
+                values[node.target.id] = node.value
             stack.extend(ast.iter_child_nodes(node))
         self.total = total
         self.dynamic = False

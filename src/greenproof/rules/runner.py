@@ -3517,27 +3517,32 @@ def _package_reasons(
                 modes=(_NPM_SHELL, _NPM_SHELL),
             ):
                 out.append((line, _carry(why, f"package.json script `{name}` changed and {why}")))
-        elif name in after and isinstance(new, str) and new != old and new not in old_bodies:
-            # Reached only now: a new alias, or one that the base policy did not run.
-            if why := neutering_reason(
-                [],
-                _script_lines(new_scripts, name),
-                extra=extra,
-                script_check=resolve,
-                base_pool=pool,
-                names=(old_scripts.keys(), new_scripts.keys()),
-                tests=tests,
-                cwds=cwds,
-                modes=(_NPM_SHELL, _NPM_SHELL),
-            ):
-                out.append(
-                    (
-                        line,
-                        _carry(
-                            why, f"package.json script `{name}` is now run by the tests and {why}"
-                        ),
-                    )
+        # Reached only now: a new alias, or one that the base policy did not run.
+        elif (
+            name in after
+            and isinstance(new, str)
+            and new != old
+            and new not in old_bodies
+            and (
+                why := neutering_reason(
+                    [],
+                    _script_lines(new_scripts, name),
+                    extra=extra,
+                    script_check=resolve,
+                    base_pool=pool,
+                    names=(old_scripts.keys(), new_scripts.keys()),
+                    tests=tests,
+                    cwds=cwds,
+                    modes=(_NPM_SHELL, _NPM_SHELL),
                 )
+            )
+        ):
+            out.append(
+                (
+                    line,
+                    _carry(why, f"package.json script `{name}` is now run by the tests and {why}"),
+                )
+            )
     return out
 
 

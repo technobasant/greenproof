@@ -2415,16 +2415,18 @@ def _rc_step(segs: Sequence[Seg], j: int, var: str, idx: _SegIndex) -> bool | No
             want = "nonzero" if segs[j + 1].sep == "&&" else "zero"
             if pol == want and _rc_exits(segs[j + 1].text, var, j + 2 == len(segs)):
                 return True
-        elif _first_word(text) == "if" and not joined and (pol := _rc_test(text[2:], var)):
-            if (branches := _rc_branches(segs, j, depth)) is not None:
-                fi = next(
-                    k
-                    for k in range(j + 1, len(segs))
-                    if segs[k].text == "fi" and depth[k] == depth[j]
-                )
-                for stmt in branches[0 if pol == "nonzero" else 1]:
-                    if _rc_exits(stmt, var, fi == len(segs) - 1):
-                        return True
+        elif (
+            _first_word(text) == "if"
+            and not joined
+            and (pol := _rc_test(text[2:], var))
+            and (branches := _rc_branches(segs, j, depth)) is not None
+        ):
+            fi = next(
+                k for k in range(j + 1, len(segs)) if segs[k].text == "fi" and depth[k] == depth[j]
+            )
+            for stmt in branches[0 if pol == "nonzero" else 1]:
+                if _rc_exits(stmt, var, fi == len(segs) - 1):
+                    return True
     if segs[j].sep in ("", ";", "\n") and reset.match(_KEYWORD.sub(r"\g<rest>", segs[j].text)):
         return False
     return None
